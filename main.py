@@ -22,10 +22,13 @@ def solve(data):
             dist[h] = 0
         adj = [[] for _ in range(n)]
         end = pos + 3 * m
-        if m > 2 * n * n and m > 2000:
+        if m > 16 * n * n and m > 2000:
             # Extremely dense map: keep only the shortest parallel road.
+            # The factor is large on purpose: pruning through a dict only
+            # pays when parallel roads vastly outnumber node pairs.
             best = {}
-            for u, v, w in zip(a[pos:end:3], a[pos + 1:end:3], a[pos + 2:end:3]):
+            it = iter(a[pos:end])
+            for u, v, w in zip(it, it, it):
                 if u != v and dist[v]:
                     k = (u << 13) | v
                     if w < best.get(k, INF):
@@ -35,7 +38,8 @@ def solve(data):
         else:
             # Edges packed as (v << 20) | w (w <= 10^6 < 2^20). Self loops
             # and roads into a hub (distance already 0) can never help.
-            for u, v, w in zip(a[pos:end:3], a[pos + 1:end:3], a[pos + 2:end:3]):
+            it = iter(a[pos:end])
+            for u, v, w in zip(it, it, it):
                 if u != v and dist[v]:
                     adj[u].append((v << 20) | w)
         # Small integer weights: Dial bucket queue beats a heap. Sample first
@@ -60,6 +64,9 @@ def solve(data):
                     dist[u] = -1
                     count += 1
                     total += cur
+                    if count == n:
+                        buckets = {}
+                        break
                     for e in adj[u]:
                         v = e >> 20
                         nd = cur + (e & 1048575)
@@ -75,6 +82,9 @@ def solve(data):
                                     b.append(v)
         else:
             # Heap entries packed as (dist << 13) | node (node < 8192).
+            # The hub list needs no heapify: every entry has distance 0,
+            # so the array is already heap-ordered by distance, and the
+            # packed order respects distance order under push/pop.
             heap = list(hubs)
             pop = heappop
             push = heappush
@@ -86,6 +96,9 @@ def solve(data):
                     continue
                 count += 1
                 total += d
+                if count == n:
+                    # All settled; whatever remains in the heap is stale.
+                    break
                 for e in adj[u]:
                     v = e >> 20
                     nd = d + (e & 1048575)
